@@ -1,4 +1,4 @@
-# Fieldnote demo guide
+# AdmitFlow demo guide
 
 Follow the [setup instructions](../README.md) first. Keep both local programs running and use fictional data.
 
@@ -15,7 +15,7 @@ In the intake workflow, open **Student inquiry form**. Start a test execution an
 
 Submit the form, then click **Refresh** in the [desk](http://127.0.0.1:8765/). Select Mona. The source should be n8n, the topic should be Deadlines, and the review time should be two hours after submission. The draft asks for the university and program so an adviser can verify the deadline.
 
-Edit the draft and save. Submit the same details again in another test run. Fieldnote should keep one record with the edited draft.
+Edit the draft and save. Submit the same details again in another test run. AdmitFlow should keep one record with the edited draft.
 
 ## 2. Run the morning check
 
