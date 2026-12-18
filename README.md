@@ -1,10 +1,10 @@
 # AdmitFlow · Student inquiry automation
 
-AdmitFlow helps a study-abroad adviser decide which inquiries to review first. An n8n form captures the student's question. A small Python classifier suggests a topic, and the desk prepares a reply for the adviser to edit. A second workflow counts overdue inquiries each morning.
+AdmitFlow helps a study-abroad adviser decide which inquiries to review first. An n8n form captures the student's question. A small Python classifier suggests a topic, and the desk prepares a reply for the adviser to edit. A second workflow counts overdue inquiries each morning. An optional third workflow updates Google Sheets and creates a Gmail draft after adviser approval.
 
-**Local demo** · Python 3.9+ · SQLite · n8n 2.50.16 · No external AI service or API key
+**Local demo** · Python 3.9+ · SQLite · n8n 2.50.16 · Offline by default · Optional Groq, Google Sheets and Gmail
 
-![The local desk showing three fictional students, two due follow-ups and an editable scholarship reply](docs/dashboard.png)
+![The local desk showing four fictional students, two due follow-ups and an editable scholarship reply](docs/dashboard.png)
 
 ## Try it with three fictional students
 
@@ -15,6 +15,16 @@ AdmitFlow helps a study-abroad adviser decide which inquiries to review first. A
 
 **Save edits** keeps the reply locally. **Copy reply** copies the draft to the clipboard. The app never sends email or decides admission eligibility.
 
+## Review a scholarship inquiry
+
+Try **New inquiry** with a fictional name and email and enter Germany as the destination.
+
+> Mera BS in AI complete hai, CGPA 3.1/4 hai aur budget PKR 35 lakh hai. Kya Fall 2027 ke liye scholarship mil sakti hai?
+
+The desk highlights the study field, CGPA, budget and intake where it finds them. English and common Roman Urdu phrases work offline. With a Groq key, an adviser can preview the text being shared and request a suggested reply. The proposed draft stays separate until the adviser chooses to use and save it.
+
+[Try the example and configure optional integrations](docs/integrations.md)
+
 ## Connect n8n
 
 Keep the desk open. Install [Node.js 24](https://nodejs.org/en/download) and run **Start_n8n.bat** on Windows. On macOS or Linux, use the following command.
@@ -23,12 +33,13 @@ Keep the desk open. Install [Node.js 24](https://nodejs.org/en/download) and run
 N8N_LISTEN_ADDRESS=127.0.0.1 GENERIC_TIMEZONE=Asia/Karachi npx n8n@2.50.16
 ```
 
-Open [the n8n editor](http://localhost:5678/) and finish local account setup. In a new blank workflow, choose **Import from File** from the editor menu. Import each JSON file into its own workflow and save it. Both workflows start unpublished.
+Open [the n8n editor](http://localhost:5678/) and finish local account setup. In a new blank workflow, choose **Import from File** from the editor menu. Import each JSON file into its own workflow and save it. All workflows start unpublished. Start with 01 and 02. Workflow 03 requires Google credentials.
 
 | Workflow | Run it manually | Expected result after clicking Refresh in AdmitFlow |
 | --- | --- | --- |
 | [01 · Student intake](workflows/01_Intake.json) | Choose **Try a sample inquiry** and execute twice. | One record for Sara Khan, classified under Documents. Existing edits survive the second run. |
 | [02 · Daily follow-ups](workflows/02_Followups.json) | Choose **Check now** and execute. | The latest summary shows n8n as its source and counts open inquiries due by topic. |
+| [03 · Approved export](workflows/03_Google_Export.json) | [Configure Google](docs/integrations.md), approve one saved reply and run the workflow. | One matching row in Sheets and an unsent Gmail draft. |
 
 For a live form example and troubleshooting, see the [demo guide](docs/demo.md).
 
@@ -55,9 +66,13 @@ The dashboard's **New inquiry** shortcut bypasses n8n and always uses 24 hours. 
 
 Publish the second workflow for daily checks. The computer must be awake with both services running. The summary reads only record IDs, topics and due times. Closed inquiries drop out of future counts.
 
+### Approved Google export
+
+The adviser reviews and queues a saved reply. Each manual run claims one queued record, updates the matching row in Sheets, creates a Gmail draft and marks the record complete. An interrupted export remains locked for review. See [recovery instructions](docs/integrations.md#if-a-run-stops-midway) before retrying.
+
 ## Model and limitations
 
-The [Python backend](backend/desk.py) trains a multinomial naive Bayes classifier from 40 handwritten English questions at startup. Unknown or ambiguous text can fall back to **General**. Replies come from editable templates in `ASK`. Real-world accuracy has not been evaluated. Review the topic and wording before using any draft.
+The [Python backend](backend/desk.py) trains a multinomial naive Bayes classifier from 40 handwritten English questions at startup. Unknown or ambiguous text can fall back to **General**. Local replies use templates and a few Roman Urdu phrase rules. Optional Groq suggestions use a structured response and require an explicit request. Real-world accuracy has not been evaluated. Review the topic and wording before using any draft.
 
 The dashboard is a single-user local prototype without authentication or database encryption. Use fictional information only. The local SQLite file is excluded from Git. The supplied workflows expect n8n and Python on the same computer, with n8n running through npm.
 
@@ -69,4 +84,4 @@ From the repository root, run the standard-library test suite against temporary 
 python -m unittest discover -s tests -v
 ```
 
-It covers classification examples, invalid inputs, review timers, duplicate submissions, saved edits, follow-up lifecycle, summaries and workflow structure. The [demo guide](docs/demo.md) covers the separate n8n integration check.
+It covers classification examples, invalid inputs, review timers, duplicate submissions, saved edits, follow-up lifecycle, summaries workflow structure, simulated Groq responses and export approval. The [demo guide](docs/demo.md) covers the separate n8n integration check.
