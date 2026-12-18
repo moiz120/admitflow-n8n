@@ -4,7 +4,7 @@ AdmitFlow helps a study-abroad adviser decide which inquiries to review first. A
 
 **Local demo** · Python 3.9+ · SQLite · n8n 2.50.16 · Offline by default · Optional Groq, Google Sheets and Gmail
 
-![The local desk showing four fictional students, two due follow-ups and an editable scholarship reply](docs/dashboard.png)
+![The local desk showing four fictional students, two due follow-ups and an editable scholarship reply](docs/dashboard.png?v=2)
 
 ## Try it with three fictional students
 
