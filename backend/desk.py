@@ -1,5 +1,7 @@
-"""Local single-user inquiry desk. Python 3.9+. No external packages or outbound calls."""
+"""Local single-user inquiry desk. Python 3.9+. Optional adviser-initiated Groq suggestions."""
 
+import argparse
+import getpass
 import hashlib
 import json
 import math
@@ -7,12 +9,18 @@ import os
 import re
 import sqlite3
 import threading
+import uuid
 import webbrowser
 from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+if __package__:
+    from . import assistant
+else:
+    import assistant
 
 ROOT = Path(__file__).resolve().parent
 DB = Path(os.getenv("DESK_DB", str(ROOT / "inquiries.sqlite3")))
@@ -111,6 +119,15 @@ VOCAB = set().union(*COUNTS.values())
 
 
 def classify(message):
+    # Common Roman Urdu phrases that do not appear in the English training set.
+    for pattern, topic in [
+        (r"akhri tareekh|aakhri tareekh|kab tak|last date", "Deadlines"),
+        (r"mulaqat|aap se mil|milne ka waqt|call kar", "Appointment"),
+        (r"kitn[ai] (?:fees|kharcha)|wazifa|kharcha kitna", "Funding"),
+        (r"kaun se documents|kaghazat", "Documents"),
+    ]:
+        if re.search(pattern, message, re.IGNORECASE):
+            return topic
     # Multinomial naive Bayes with Laplace smoothing and an ambiguity fallback.
     words = [w for w in terms(message) if w in VOCAB]
     scores = sorted(
@@ -148,8 +165,34 @@ def prepare(d):
     destination = clean(d.get("destination") or "", 80, False)
     message = clean(d.get("message"), 2000)
     topic = classify(message)
+    profile = assistant.extract(message)
+    question = ASK[topic]
+    if topic == "Funding" and profile.get("budget"):
+        question = f"Does {profile['budget']} cover tuition alone or living expenses too? Is that for one year or the entire program?"
+    elif topic == "Programs" and profile.get("qualification"):
+        question = "Which program and universities would you like us to look into?"
+    elif topic in ("Documents", "Deadlines") and profile.get("intake"):
+        question = (
+            f"Which university and program should we check for {profile['intake']}?"
+        )
     about = " studying in " + destination if destination else " your study plans"
-    draft = f"Hi {name.split()[0]},\n\nThanks for getting in touch about{about}. {ASK[topic]}\n\nBest wishes,\nAdmissions team"
+    draft = f"Hi {name.split()[0]},\n\nThanks for getting in touch about{about}. {question}\n\nBest wishes,\nAdmissions team"
+    if re.search(
+        r"\b(?:mera|meri|mujhe|hain|kya|hai|chahiye|kab|kitna|sakta|sakti|chahta|chahti)\b",
+        message,
+        re.IGNORECASE,
+    ):
+        body = {
+            "Funding": "Aap ka saalana budget kitna hai, aur kis currency mein? Kya is mein rehne ka kharcha bhi shamil hai?",
+            "Deadlines": "Aap kis university aur program ke liye apply karna chahte hain? Hum us ki official deadline check kar sakte hain.",
+            "Documents": "Aap kis program aur intake mein apply karna chahte hain? Hum university ki document list check kar sakte hain.",
+            "Programs": "Aap ne kis field mein degree ki hai aur aap kis program mein apply karna chahte hain?",
+            "Appointment": "Aap counselling call ke liye do munasib waqt aur apna time zone bata sakte hain?",
+            "General": "Aap kis program aur intake ke baare mein maloomat chahte hain?",
+        }[topic]
+        if topic == "Funding" and profile.get("budget"):
+            body = f"Kya {profile['budget']} mein fees ke saath rehne ka kharcha bhi shamil hai? Yeh budget ek saal ke liye hai ya poore program ke liye?"
+        draft = f"Salam {name.split()[0]},\n\nAap ke paigham ka shukriya. {body}\n\nAdmitFlow"
     return {
         "name": name,
         "email": email,
@@ -181,6 +224,9 @@ def init():
         CREATE TABLE IF NOT EXISTS leads(
           id INTEGER PRIMARY KEY, fingerprint TEXT UNIQUE, name TEXT, email TEXT, destination TEXT,
           message TEXT, topic TEXT, draft TEXT, status TEXT, created TEXT, due TEXT, source TEXT);
+        CREATE TABLE IF NOT EXISTS handoff(
+          lead INTEGER PRIMARY KEY, ticket TEXT UNIQUE NOT NULL, phase TEXT NOT NULL,
+          queued TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS digest(id INTEGER PRIMARY KEY, saved TEXT, summary TEXT, source TEXT);""")
 
 
@@ -253,14 +299,20 @@ def state():
         rows = [
             dict(r)
             for r in c.execute(
-                "SELECT id,name,email,destination,message,topic,draft,status,created,due,source FROM leads ORDER BY status='Closed', due, id"
+                "SELECT id,name,email,destination,message,topic,draft,status,created,due,source, (SELECT phase FROM handoff WHERE lead=leads.id) AS phase FROM leads ORDER BY status='Closed', due, id"
             )
         ]
         latest = c.execute("SELECT * FROM digest WHERE id=1").fetchone()
     now = stamp()
     for r in rows:
+        r["profile"] = assistant.extract(r["message"])
         r["ready"] = r["status"] != "Closed" and r["due"] <= now
-    return {"rows": rows, "latest": dict(latest) if latest else None, "now": now}
+    return {
+        "groq": assistant.configured(),
+        "rows": rows,
+        "latest": dict(latest) if latest else None,
+        "now": now,
+    }
 
 
 def due():
@@ -284,13 +336,108 @@ def log(summary, source):
     return {"saved": True, "summary": summary}
 
 
+def lookup(d):
+    if type(d.get("id")) is not int:
+        raise ValueError("Select an inquiry.")
+    with db() as c:
+        row = c.execute(
+            "SELECT name,destination,message FROM leads WHERE id=?", (d["id"],)
+        ).fetchone()
+    if not row:
+        raise ValueError("Inquiry no longer exists.")
+    return row
+
+
+def claim():
+    """Claim one approved record. A retry cannot claim the same record again."""
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        row = c.execute("""SELECT h.ticket,l.fingerprint,l.email,l.name,l.destination,l.topic,l.due,l.draft
+          FROM handoff h JOIN leads l ON l.id=h.lead
+          WHERE h.phase='Queued' AND l.status!='Closed' ORDER BY h.queued,l.id LIMIT 1""").fetchone()
+        if not row:
+            return {"available": False}
+        c.execute(
+            "UPDATE handoff SET phase='Processing' WHERE ticket=?", (row["ticket"],)
+        )
+        return {
+            "available": True,
+            "subject": "Your study inquiry - " + row["topic"],
+            **dict(row),
+        }
+
+
+def complete(d):
+    ticket = clean(d.get("ticket"), 40)
+    clean(d.get("draftId"), 300)
+    with db() as c:
+        result = c.execute(
+            "UPDATE handoff SET phase='Draft created' WHERE ticket=? AND phase IN ('Processing','Draft created')",
+            (ticket,),
+        )
+        if result.rowcount != 1:
+            raise ValueError("No matching export in progress.")
+    return {"ok": True}
+
+
 def update(d):
     i = d.get("id")
     if type(i) != int:
         raise ValueError("Select an inquiry.")
     action = d.get("action")
     with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        row = c.execute(
+            "SELECT l.*,h.phase FROM leads l LEFT JOIN handoff h ON h.lead=l.id WHERE l.id=?",
+            (i,),
+        ).fetchone()
+        if not row:
+            raise ValueError("This inquiry no longer exists.")
+        if action == "reconcile":
+            if row["phase"] != "Processing" or d.get("checked") is not True:
+                raise ValueError("Verify the draft in Gmail first.")
+            c.execute("UPDATE handoff SET phase='Draft created' WHERE lead=?", (i,))
+            return {"ok": True}
+        if action == "cancel":
+            if row["phase"] not in ("Queued", "Processing"):
+                raise ValueError("Refresh the desk before continuing.")
+            if row["phase"] == "Processing" and d.get("checked") is not True:
+                raise ValueError("Check Gmail and stop the workflow before resetting.")
+            c.execute("DELETE FROM handoff WHERE lead=?", (i,))
+            return {"ok": True}
+        if row["phase"] == "Processing":
+            raise ValueError("The export is in progress. Check n8n before editing.")
+        if action == "approve":
+            if row["status"] == "Closed" or row["phase"]:
+                raise ValueError("This record is closed or already approved.")
+            if (
+                not row["draft"].strip()
+                or row["draft"] != d.get("draft")
+                or row["topic"] != d.get("topic")
+                or row["email"] != d.get("email")
+            ):
+                raise ValueError("Save the current draft and refresh before approval.")
+            if not re.fullmatch(
+                r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", row["email"]
+            ):
+                raise ValueError("A single valid recipient is required.")
+            c.execute(
+                "INSERT INTO handoff VALUES(?,?,?,?)",
+                (i, uuid.uuid4().hex, "Queued", stamp()),
+            )
+            return {"ok": True}
+        if action == "delete" or row["phase"] == "Queued":
+            c.execute("DELETE FROM handoff WHERE lead=?", (i,))
         if action == "draft":
+            if (
+                not isinstance(d.get("draft"), str)
+                or not 1 <= len(d["draft"].strip()) <= 6000
+            ):
+                raise ValueError("Enter a draft up to 6000 characters.")
+            if row["phase"] == "Draft created" and (
+                row["draft"] != d["draft"].strip() or row["topic"] != d["topic"]
+            ):
+                c.execute("DELETE FROM handoff WHERE lead=?", (i,))
             c.execute(
                 "UPDATE leads SET draft=?,topic=? WHERE id=?",
                 (
@@ -321,6 +468,17 @@ def update(d):
 
 
 def route(path, d):
+    if path == "/api/preview":
+        return assistant.prompt_input(lookup(d))
+    if path == "/api/suggest":
+        row = lookup(d)
+        if d.get("preview") != assistant.prompt_input(row):
+            raise ValueError("Preview the question before requesting a suggestion.")
+        return assistant.suggest(row, ASK)
+    if path == "/api/claim":
+        return claim()
+    if path == "/api/complete":
+        return complete(d)
     if path == "/api/sample":
         examples()
         return {"ok": True}
@@ -396,6 +554,8 @@ class Server(BaseHTTPRequestHandler):
             if type(body) != dict:
                 raise ValueError("Use a JSON object.")
             self.reply(route(self.path, body))
+        except assistant.SuggestionError as exc:
+            self.reply({"error": str(exc)}, 502)
         except (TypeError, KeyError, ValueError, AttributeError) as e:
             self.reply({"error": str(e)}, 400)
         except sqlite3.Error:
@@ -408,6 +568,16 @@ class Server(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="AdmitFlow local desk")
+    parser.add_argument(
+        "--groq",
+        action="store_true",
+        help="Prompt for a Groq API key for this process only.",
+    )
+    if parser.parse_args().groq and not assistant.configured():
+        os.environ["GROQ_API_KEY"] = getpass.getpass(
+            "Groq API key (hidden, Enter for offline mode): "
+        ).strip()
     init()
     url = f"http://127.0.0.1:{PORT}/"
     with ThreadingHTTPServer(("127.0.0.1", PORT), Server) as server:

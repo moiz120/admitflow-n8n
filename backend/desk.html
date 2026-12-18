@@ -331,6 +331,68 @@
     textarea:focus-visible {
       outline: 2px solid #107056;
     }
+    .facts {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin: -3px 0 16px;
+    }
+    .facts span {
+      background: #edf5ef;
+      color: #155641;
+      border-radius: 6px;
+      padding: 5px 9px;
+      font-size: 13px;
+    }
+    .facts b {
+      font-weight: 600;
+    }
+    .assist {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin: 6px 0 16px;
+    }
+    .assist button {
+      color: #17644e;
+      border-color: #9cbcaf;
+      background: #f4faf6;
+    }
+    .export {
+      background: #f5f6f3;
+      border-radius: 10px;
+      margin-top: 18px;
+      padding: 14px;
+    }
+    .export p {
+      font-size: 13px;
+      margin: 6px 0 12px;
+      color: #48645a;
+    }
+    .person .queued {
+      font-size: 12px;
+      color: #356b50;
+      margin-top: 7px;
+      display: block;
+    }
+    #ai {
+      width: min(560px, 95vw);
+    }
+    #ai .msg {
+      max-height: 34vh;
+      overflow: auto;
+      overflow-wrap: anywhere;
+    }
+    #aiError {
+      color: #943619;
+      margin: 12px 0;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: wait;
+    }
     @media (max-width: 850px) {
       .cols {
         grid-template-columns: 1fr;
@@ -392,7 +454,7 @@
           <path d="M20 4h9v12h-9z" fill="#5cae90" /></svg
         >AdmitFlow
       </div>
-      <small>Local workspace · PKT</small>
+      <small id="mode">Local workspace · PKT</small>
     </div>
   </header>
   <main>
@@ -438,8 +500,8 @@
       <article id="detail"></article>
     </div>
     <footer>
-      Records stay in the local database. This desk never sends email. All dates
-      use Pakistan time.
+      Stored locally · Optional Groq and Google exports · No automatic email
+      sending · Pakistan time
     </footer>
   </main>
   <dialog id="modal">
@@ -478,6 +540,18 @@
       </div>
       <p id="err"></p>
     </form>
+  </dialog>
+  <dialog id="ai" aria-labelledby="aiTitle">
+    <h2 id="aiTitle">Groq suggestion</h2>
+    <p class="sub" id="aiInfo"></p>
+    <div class="msg" id="aiText"></div>
+    <div id="aiFacts"></div>
+    <p id="aiError" role="alert"></p>
+    <div class="row">
+      <button id="keep">Keep current draft</button>
+      <button id="generate" class="primary">Request suggestion</button>
+      <button id="use" class="primary" hidden>Use suggestion</button>
+    </div>
   </dialog>
   <div id="notice" role="status" hidden></div>
   <script>
@@ -529,7 +603,60 @@
       '">' +
       (r.ready ? "Due now" : e(r.status)) +
       "</span>";
+    function facts(fields) {
+      let names = {
+        qualification: "Study",
+        cgpa: "CGPA",
+        budget: "Budget",
+        intake: "Intake",
+      };
+      const entries = Object.entries(fields || {});
+      return entries.length
+        ? '<div class="facts">' +
+            entries
+              .map(
+                ([k, v]) =>
+                  "<span><b>" + e(names[k] || k) + "</b> " + e(v) + "</span>",
+              )
+              .join("") +
+            "</div>"
+        : "";
+    }
+    function exportPanel(r) {
+      const phase = r.phase;
+      const intro =
+        phase === "Processing"
+          ? "Check n8n and Gmail. Only reset after confirming the run stopped and no draft was created."
+          : phase === "Queued"
+            ? "Ready for workflow 03. Changes to this inquiry cancel approval."
+            : phase
+              ? "Check Gmail Drafts before sending. Editing this reply does not change the Gmail copy."
+              : "Review and save your reply first. Workflow 03 updates Google Sheets and creates a Gmail draft when run manually.";
+      return (
+        '<div class="export"><h3>Google export' +
+        (phase ? " · " + e(phase) : "") +
+        "</h3><p>" +
+        intro +
+        "</p>" +
+        (phase === "Processing"
+          ? '<button data-op="reconcile">I found the Gmail draft</button> '
+          : "") +
+        (phase === "Draft created"
+          ? ""
+          : phase
+            ? '<button data-op="cancel">' +
+              (phase === "Queued"
+                ? "Cancel approval"
+                : "Reset stalled export") +
+              "</button>"
+            : '<button data-op="approve">Approve for export</button>') +
+        "</div>"
+      );
+    }
     function render() {
+      $("mode").textContent = data.groq
+        ? "Groq available · PKT"
+        : "Offline drafts · PKT";
       let rows = data.rows;
       $("open").textContent = rows.filter((r) => r.status != "Closed").length;
       $("due").textContent = rows.filter((r) => r.ready).length;
@@ -584,7 +711,11 @@
               e(x.topic) +
               "</span><small>" +
               e(x.destination || "Undecided") +
-              "</small></div></button>",
+              "</small></div>" +
+              (x.phase
+                ? '<span class="queued">' + e(x.phase) + "</span>"
+                : "") +
+              "</button>",
           )
           .join("") || '<p class="none">No matching inquiries.</p>';
       if (!r) {
@@ -613,7 +744,14 @@
         e(r.source) +
         '</p><div class="msg">' +
         e(r.message) +
-        '</div><div class="row"><h3>Draft reply</h3><select id="topic" aria-label="Topic">' +
+        "</div>" +
+        facts(r.profile) +
+        '<div class="assist"><button data-op="assist">' +
+        (data.groq ? "Suggest with Groq" : "Set up Groq") +
+        "</button><small>" +
+        (data.groq ? "Preview before sharing" : "Using local templates") +
+        "</small></div>" +
+        '<div class="row"><h3>Draft reply</h3><select id="topic" aria-label="Topic">' +
         [
           "Funding",
           "Documents",
@@ -641,7 +779,9 @@
         (r.status === "Closed"
           ? '<button data-op="now">Reopen</button>'
           : '<button data-op="later">Remind in 24h</button><button data-op="close">Close inquiry</button>') +
-        '<button class="quiet" data-op="delete">Delete</button></div></div></div>';
+        '<button class="quiet" data-op="delete">Delete</button></div></div>' +
+        (r.status === "Closed" ? "" : exportPanel(r)) +
+        "</div>";
     }
     async function reload() {
       data = await api("state");
@@ -724,9 +864,99 @@
         render();
       }
     };
+    let preview, suggestion;
+    $("keep").onclick = () => $("ai").close();
+    async function showAssistant() {
+      $("generate").textContent = "Request suggestion";
+      $("aiFacts").innerHTML = "";
+      $("aiError").textContent = "";
+      $("use").hidden = true;
+      $("generate").hidden = !data.groq;
+      $("generate").disabled = false;
+      $("aiTitle").textContent = data.groq
+        ? "Preview what Groq will receive"
+        : "Enable AI suggestions";
+      if (!data.groq) {
+        $("aiInfo").textContent =
+          "Local classification and templates already work without a key.";
+        $("aiText").textContent =
+          "Stop the desk with Ctrl+C. In the project folder run python backend/desk.py --groq and enter your key at the hidden prompt. Refresh this page. The key stays in the running process.";
+      } else {
+        preview = await api("preview", { id: current });
+        $("aiInfo").textContent =
+          "Use fictional data. Check for personal details in this text. Requesting a suggestion shares it with Groq and may use API credits.";
+        $("aiText").textContent =
+          "Destination: " +
+          (preview.destination || "—") +
+          "\n\n" +
+          preview.message;
+      }
+      $("ai").showModal();
+    }
+    $("generate").onclick = async () => {
+      const id = current,
+        original = preview;
+      $("generate").disabled = true;
+      $("generate").textContent = "Preparing…";
+      $("aiError").textContent = "";
+      try {
+        const result = await api("suggest", { id, preview: original });
+        if (id !== current || original !== preview || !$("ai").open) return;
+        suggestion = result;
+        $("aiTitle").textContent = "Suggested reply · " + result.topic;
+        $("aiText").textContent = result.draft;
+        $("aiFacts").innerHTML = facts(result.profile);
+        $("aiInfo").textContent =
+          "Check all facts. Use suggestion replaces the editor text and topic. Save edits separately to keep them.";
+        $("generate").hidden = true;
+        $("use").hidden = false;
+      } catch (ex) {
+        if (original === preview) $("aiError").textContent = ex.message;
+      } finally {
+        if (original === preview) {
+          $("generate").disabled = false;
+          $("generate").textContent = "Request suggestion";
+        }
+      }
+    };
+    $("use").onclick = () => {
+      $("draft").value = suggestion.draft;
+      $("topic").value = suggestion.topic;
+      $("ai").close();
+      $("draft").focus();
+      notify("Review the suggestion, then save your edits.");
+    };
     $("detail").onclick = async (ev) => {
       let action = ev.target.dataset.op;
       if (!action) return;
+      const record = data.rows.find((x) => x.id === current);
+      if (action === "assist") return showAssistant();
+      if (action === "approve") {
+        if (changed()) return notify("Save your edits before approving.");
+        if (
+          !confirm(
+            "Approve this saved reply for " +
+              record.email +
+              "? When you run workflow 03, n8n will copy contact and follow-up details to Sheets and create a Gmail draft. No email will be sent.",
+          )
+        )
+          return;
+      }
+      if (
+        action === "cancel" &&
+        record.phase === "Processing" &&
+        !confirm(
+          "Have you stopped the workflow and confirmed there is no Gmail draft? Resetting could otherwise create duplicates.",
+        )
+      )
+        return;
+      if (
+        action === "reconcile" &&
+        !confirm(
+          "Confirm that this exact draft already exists in Gmail? This will mark it as created without repeating the export.",
+        )
+      )
+        return;
       if (action === "copy") {
         await navigator.clipboard.writeText($("draft").value);
         notify("Copied. No message was sent.");
@@ -737,13 +967,23 @@
         return;
       await api("update", {
         id: current,
+        email: record.email,
+        checked:
+          ["cancel", "reconcile"].includes(action) &&
+          record.phase === "Processing",
         action,
         topic: $("topic").value,
         draft: $("draft").value,
       });
       if (action == "now") tab = "Open";
       await reload();
-      notify(action == "draft" ? "Edits saved." : "Inquiry updated.");
+      notify(
+        action === "approve"
+          ? "Queued for workflow 03."
+          : action === "draft"
+            ? "Edits saved."
+            : "Inquiry updated.",
+      );
     };
     window.onbeforeunload = (ev) => {
       if (changed()) {
