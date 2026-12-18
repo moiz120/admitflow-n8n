@@ -1,0 +1,165 @@
+{
+  "name": "Fieldnote 02 - Daily follow-ups",
+  "nodes": [
+    {
+      "id": "1c7d38cf-e07c-5f29-b7a3-0b3575b6f18f",
+      "name": "Check now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        120
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "4b0553ab-dcfe-5864-96eb-886e1edf8690",
+      "name": "Every day at 9 AM PKT",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        400
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "dd61d8c3-9fe6-58ba-af43-ec8bf0360429",
+      "name": "Find open inquiries due",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        265,
+        260
+      ],
+      "parameters": {
+        "url": "http://127.0.0.1:8765/api/due",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "70eb60e3-3347-52fc-af88-5c3dc021b5bb",
+      "name": "Summarize by topic",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        505,
+        260
+      ],
+      "parameters": {
+        "jsCode": "const {items} = $input.first().json;\nconst counts = {};\nfor (const item of items) counts[item.topic] = (counts[item.topic] || 0) + 1;\nconst topics = Object.keys(counts).sort().map(k => k + ' ' + counts[k]).join(', ');\nreturn [{json: {summary: items.length + ' due • ' + (topics || 'All caught up')}}];"
+      }
+    },
+    {
+      "id": "034a3c8a-18e7-5ca4-b623-035b2048f796",
+      "name": "Update desk summary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        745,
+        260
+      ],
+      "parameters": {
+        "url": "http://127.0.0.1:8765/api/digest",
+        "options": {
+          "timeout": 10000
+        },
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "18cd820b-c527-5fe6-af60-d7547366efac",
+      "name": "How to run summary",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -225
+      ],
+      "parameters": {
+        "width": 775,
+        "height": 200,
+        "color": 5,
+        "content": "## 02  /  Review the follow-up queue\nStart desk.py and click **Load examples** in the desk. Run **Check now** and refresh the desk. The summary should say **2 due** in a fresh workspace.\n\nPublish for daily checks at 09:00 Asia/Karachi. The computer, n8n and desk must be running."
+      }
+    }
+  ],
+  "connections": {
+    "Check now": {
+      "main": [
+        [
+          {
+            "node": "Find open inquiries due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every day at 9 AM PKT": {
+      "main": [
+        [
+          {
+            "node": "Find open inquiries due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find open inquiries due": {
+      "main": [
+        [
+          {
+            "node": "Summarize by topic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize by topic": {
+      "main": [
+        [
+          {
+            "node": "Update desk summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "pinData": {},
+  "tags": []
+}

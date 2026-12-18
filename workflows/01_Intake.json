@@ -1,0 +1,236 @@
+{
+  "name": "Fieldnote 01 - Student intake",
+  "nodes": [
+    {
+      "id": "d72638b0-d004-5d39-ac95-edf0a062473f",
+      "name": "Try a sample inquiry",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "2d2a944b-9892-5fac-8766-25414e1554c5",
+      "name": "Student inquiry form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        420
+      ],
+      "parameters": {
+        "formTitle": "Study abroad inquiry",
+        "formDescription": "Practice form. Use fictional details only. Please leave out documents, phone numbers and identification numbers.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Full name",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Destination",
+              "fieldType": "text",
+              "requiredField": false
+            },
+            {
+              "fieldLabel": "Question",
+              "fieldType": "textarea",
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "webhookId": "2192e37b-5ed5-5ce6-8d9f-df31b3e1d597"
+    },
+    {
+      "id": "fa9486ca-269a-5c7e-b020-e3911a26d260",
+      "name": "Create test student",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        210,
+        100
+      ],
+      "parameters": {
+        "jsCode": "return [{json: {'Full name':'Sara Khan', Email:'sara@example.com',Destination:'Italy',Question:'Do you need my final transcript and degree documents?'}}];"
+      }
+    },
+    {
+      "id": "c9a9beee-d11f-5637-95cb-47a7282eb84c",
+      "name": "Normalize form fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        260
+      ],
+      "parameters": {
+        "jsCode": "const x = $input.first().json;\nreturn [{json: {\n name: String(x['Full name'] ?? '').trim(),\n email: String(x.Email ?? '').toLowerCase().trim(),\n destination: String(x.Destination ?? '').trim(),\n message: String(x.Question ?? '').trim()\n}}];"
+      }
+    },
+    {
+      "id": "8db5d793-1d84-5835-a24d-465bbc623569",
+      "name": "Classify and draft locally",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        670,
+        260
+      ],
+      "parameters": {
+        "url": "http://127.0.0.1:8765/api/analyze",
+        "options": {
+          "timeout": 10000
+        },
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "748f0a15-3264-58e9-882b-0937fa3904ec",
+      "name": "Choose review time",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        260
+      ],
+      "parameters": {
+        "jsCode": "const lead = $input.first().json;\n// Deadline questions need review first. Never send the draft here.\nconst hours = {Deadlines: 2, Appointment: 4, Funding: 12};\nreturn [{json: {...lead, hours: hours[lead.topic] ?? 24}}];"
+      }
+    },
+    {
+      "id": "d04999f7-ba40-57b4-b74b-0beea862e27a",
+      "name": "Save once for human review",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1130,
+        260
+      ],
+      "parameters": {
+        "url": "http://127.0.0.1:8765/api/record",
+        "options": {
+          "timeout": 10000
+        },
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "8dde6450-48eb-59f6-919d-ea5a9f9d9b74",
+      "name": "How to try intake",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -235
+      ],
+      "parameters": {
+        "width": 790,
+        "height": 195,
+        "color": 4,
+        "content": "## 01  /  Review new student inquiries\nStart desk.py first. Select **Try a sample inquiry** to run with fictional data, or start the form to enter your own test. Click **Refresh** in the desk.\n\nThe same form submission is saved once. The review timer starts immediately. No email is sent."
+      }
+    }
+  ],
+  "connections": {
+    "Try a sample inquiry": {
+      "main": [
+        [
+          {
+            "node": "Create test student",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Student inquiry form": {
+      "main": [
+        [
+          {
+            "node": "Normalize form fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create test student": {
+      "main": [
+        [
+          {
+            "node": "Normalize form fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize form fields": {
+      "main": [
+        [
+          {
+            "node": "Classify and draft locally",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify and draft locally": {
+      "main": [
+        [
+          {
+            "node": "Choose review time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Choose review time": {
+      "main": [
+        [
+          {
+            "node": "Save once for human review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "pinData": {},
+  "tags": []
+}
