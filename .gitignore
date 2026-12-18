@@ -1,0 +1,30 @@
+# Local inquiry data and database journals
+*.sqlite*
+*.db
+*.db-*
+*.csv
+*.xlsx
+backups/
+exports/
+# Private local configuration
+.env
+.env.*
+!.env.example
+.n8n/
+*credentials*.json
+*.key
+*.pem
+*.log
+# Development tools
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.coverage
+.pytest_cache/
+.ruff_cache/
+node_modules/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
