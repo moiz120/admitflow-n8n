@@ -1,0 +1,420 @@
+"""Local single-user inquiry desk. Python 3.9+. No external packages or outbound calls."""
+
+import hashlib
+import json
+import math
+import os
+import re
+import sqlite3
+import threading
+import webbrowser
+from collections import Counter
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+DB = Path(os.getenv("DESK_DB", str(ROOT / "inquiries.sqlite3")))
+ZONE = timezone(timedelta(hours=5))
+PORT = 8765
+# Small illustrative training corpus. Replace with reviewed examples before real use.
+TRAIN = {
+    "Funding": [
+        "can I get a scholarship for my masters",
+        "how much are the tuition fees and living costs",
+        "are there funded courses or grants",
+        "my budget is limited can I get financial aid",
+        "what scholarships are available",
+        "I need affordable options with low fees",
+        "scholarship eligibility and funding",
+        "how much will it cost what is the price",
+    ],
+    "Documents": [
+        "what documents should I submit",
+        "do you need my transcript and degree",
+        "which papers are required for my application",
+        "can I apply without my final transcript",
+        "do I need a recommendation letter",
+        "what is the checklist for documents",
+        "is IELTS required or can I use an English certificate",
+        "do you need my language test results",
+    ],
+    "Deadlines": [
+        "what is the deadline for fall intake",
+        "when do applications close",
+        "are admissions open for spring",
+        "what are the application dates",
+        "when can I apply for the next intake",
+        "is there still time to submit",
+        "when is the last date for submission",
+        "which deadlines are coming up",
+    ],
+    "Appointment": [
+        "please book a counselling session",
+        "can we arrange a meeting",
+        "when can I visit your office",
+        "I would like an appointment tomorrow",
+        "can we schedule a call",
+        "please call me back",
+        "can I speak with an advisor",
+        "I want to meet a counsellor",
+    ],
+    "Programs": [
+        "what universities offer data science",
+        "which programs fit my profile",
+        "can I get admission with a low GPA",
+        "am I eligible with my CGPA",
+        "find a course in computer science",
+        "recommend a university for my degree",
+        "which colleges accept my grades",
+        "I want a shortlist of suitable programs",
+    ],
+}
+STOP = {
+    "the",
+    "an",
+    "is",
+    "are",
+    "what",
+    "how",
+    "do",
+    "for",
+    "get",
+    "can",
+    "need",
+    "with",
+    "you",
+    "there",
+    "when",
+    "which",
+    "my",
+    "and",
+    "want",
+    "that",
+    "this",
+    "apply",
+    "your",
+    "have",
+    "will",
+    "please",
+    "about",
+}
+
+
+def terms(s):
+    return [w for w in re.findall("[a-z]{3,}", s.lower()) if w not in STOP]
+
+
+COUNTS = {k: Counter(terms(" ".join(v))) for k, v in TRAIN.items()}
+VOCAB = set().union(*COUNTS.values())
+
+
+def classify(message):
+    # Multinomial naive Bayes with Laplace smoothing and an ambiguity fallback.
+    words = [w for w in terms(message) if w in VOCAB]
+    scores = sorted(
+        (sum(math.log((c[w] + 1) / (sum(c.values()) + len(VOCAB))) for w in words), k)
+        for k, c in COUNTS.items()
+    )
+    return (
+        scores[-1][1] if words and scores[-1][0] - scores[-2][0] > 0.38 else "General"
+    )
+
+
+ASK = {
+    "Funding": "What is your approximate annual budget, including tuition and living expenses? We can use that to check funding options.",
+    "Documents": "Which program and intake are you considering? We can check the university’s document list with you.",
+    "Deadlines": "Which university, program and intake do you have in mind? We can check the published dates for that application.",
+    "Appointment": "Could you suggest two convenient times, including your time zone, for a counselling call? We’ll confirm availability separately.",
+    "Programs": "Could you share your most recent qualification, field of study and preferred intake? That will help us narrow down the programs to review.",
+    "General": "Could you tell us which program and intake you are interested in, and what you’d like help with?",
+}
+
+
+def clean(x, n, required=True):
+    if not isinstance(x, str) or len(x) > n or (required and not x.strip()):
+        raise ValueError(
+            f"Use text between {int(required)} and {n} characters per field."
+        )
+    return " ".join(x.split())
+
+
+def prepare(d):
+    name = clean(d.get("name"), 80)
+    email = clean(d.get("email"), 200).lower()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise ValueError("Check the email address.")
+    destination = clean(d.get("destination") or "", 80, False)
+    message = clean(d.get("message"), 2000)
+    topic = classify(message)
+    about = " studying in " + destination if destination else " your study plans"
+    draft = f"Hi {name.split()[0]},\n\nThanks for getting in touch about{about}. {ASK[topic]}\n\nBest wishes,\nAdmissions team"
+    return {
+        "name": name,
+        "email": email,
+        "destination": destination,
+        "message": message,
+        "topic": topic,
+        "draft": draft,
+    }
+
+
+def stamp(dt=None):
+    return (dt or datetime.now(ZONE)).isoformat(timespec="seconds")
+
+
+@contextmanager
+def db():
+    con = sqlite3.connect(DB, timeout=5)
+    con.row_factory = sqlite3.Row
+    try:
+        with con:
+            yield con
+    finally:
+        con.close()
+
+
+def init():
+    with db() as c:
+        c.executescript("""
+        CREATE TABLE IF NOT EXISTS leads(
+          id INTEGER PRIMARY KEY, fingerprint TEXT UNIQUE, name TEXT, email TEXT, destination TEXT,
+          message TEXT, topic TEXT, draft TEXT, status TEXT, created TEXT, due TEXT, source TEXT);
+        CREATE TABLE IF NOT EXISTS digest(id INTEGER PRIMARY KEY, saved TEXT, summary TEXT, source TEXT);""")
+
+
+def save(d, source="Desk", hours=24):
+    x = prepare(d)
+    fp = hashlib.sha256(
+        json.dumps(
+            [x[k].casefold() for k in ["name", "email", "destination", "message"]]
+        ).encode()
+    ).hexdigest()
+    now = datetime.now(ZONE)
+    with db() as c:
+        cur = c.execute(
+            "INSERT OR IGNORE INTO leads(fingerprint,name,email,destination,message,topic,draft,status,created,due,source) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                fp,
+                x["name"],
+                x["email"],
+                x["destination"],
+                x["message"],
+                x["topic"],
+                x["draft"],
+                "New",
+                stamp(now),
+                stamp(now + timedelta(hours=hours)),
+                source,
+            ),
+        )
+        row = c.execute(
+            "SELECT id,topic,status,due FROM leads WHERE fingerprint=?", (fp,)
+        ).fetchone()
+        return dict(row, created=bool(cur.rowcount))
+
+
+def examples():
+    for data, h in [
+        (
+            (
+                "Hira Ali",
+                "hira@example.com",
+                "Germany",
+                "Can I get a scholarship? What are the tuition fees?",
+            ),
+            -3,
+        ),
+        (
+            (
+                "Hamza Shah",
+                "hamza@example.com",
+                "Italy",
+                "When is the deadline for fall intake?",
+            ),
+            -1,
+        ),
+        (
+            (
+                "Noor Ahmed",
+                "noor@example.com",
+                "Malaysia",
+                "Can you book a counselling appointment?",
+            ),
+            24,
+        ),
+    ]:
+        save(dict(zip(["name", "email", "destination", "message"], data)), "Sample", h)
+
+
+def state():
+    with db() as c:
+        rows = [
+            dict(r)
+            for r in c.execute(
+                "SELECT id,name,email,destination,message,topic,draft,status,created,due,source FROM leads ORDER BY status='Closed', due, id"
+            )
+        ]
+        latest = c.execute("SELECT * FROM digest WHERE id=1").fetchone()
+    now = stamp()
+    for r in rows:
+        r["ready"] = r["status"] != "Closed" and r["due"] <= now
+    return {"rows": rows, "latest": dict(latest) if latest else None, "now": now}
+
+
+def due():
+    """Return only the fields the summary workflow needs."""
+    with db() as c:
+        return [
+            dict(row)
+            for row in c.execute(
+                "SELECT id, topic, due FROM leads WHERE status != 'Closed' AND due <= ? ORDER BY due, id",
+                (stamp(),),
+            )
+        ]
+
+
+def log(summary, source):
+    with db() as c:
+        c.execute(
+            "INSERT OR REPLACE INTO digest VALUES(1,?,?,?)",
+            (stamp(), clean(summary, 3000), source),
+        )
+    return {"saved": True, "summary": summary}
+
+
+def update(d):
+    i = d.get("id")
+    if type(i) != int:
+        raise ValueError("Select an inquiry.")
+    action = d.get("action")
+    with db() as c:
+        if action == "draft":
+            c.execute(
+                "UPDATE leads SET draft=?,topic=? WHERE id=?",
+                (
+                    d["draft"].strip()[:6000],
+                    d["topic"] if d["topic"] in ASK else "General",
+                    i,
+                ),
+            )
+        elif action == "close":
+            c.execute("UPDATE leads SET status='Closed' WHERE id=?", (i,))
+        elif action in ["later", "now"]:
+            c.execute(
+                "UPDATE leads SET status=?,due=? WHERE id=?",
+                (
+                    "Waiting" if action == "later" else "New",
+                    stamp(
+                        datetime.now(ZONE)
+                        + timedelta(hours=24 if action == "later" else 0)
+                    ),
+                    i,
+                ),
+            )
+        elif action == "delete":
+            c.execute("DELETE FROM leads WHERE id=?", (i,))
+        else:
+            raise ValueError("Unknown action.")
+    return {"ok": True}
+
+
+def route(path, d):
+    if path == "/api/sample":
+        examples()
+        return {"ok": True}
+    if path == "/api/intake":
+        return save(d)
+    if path == "/api/analyze":
+        return prepare(d)
+    if path == "/api/record":
+        hours = d.get("hours", 24)
+        if type(hours) != int or not 1 <= hours <= 168:
+            raise ValueError("Review interval must be between 1 and 168 hours.")
+        return save(d, "n8n", hours)
+    if path == "/api/update":
+        return update(d)
+    if path == "/api/digest":
+        return log(d.get("summary"), "n8n")
+    if path == "/api/refresh":
+        rows = due()
+        return log(
+            f"{len(rows)} due • "
+            + (
+                ", ".join(
+                    f"{k} {v}"
+                    for k, v in sorted(Counter(r["topic"] for r in rows).items())
+                )
+                or "All caught up"
+            ),
+            "Desk",
+        )
+    raise ValueError("Unknown path.")
+
+
+class Server(BaseHTTPRequestHandler):
+    def reply(self, data, status=200):
+        page = isinstance(data, bytes)
+        out = data if page else json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header(
+            "Content-Type",
+            ("text/html" if page else "application/json") + "; charset=utf-8",
+        )
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Length", str(len(out)))
+        self.end_headers()
+        self.wfile.write(out)
+
+    def allowed(self):
+        hosts = [f"{x}:{PORT}" for x in ("127.0.0.1", "localhost")]
+        return self.headers.get("Host") in hosts and self.headers.get("Origin") in [
+            None
+        ] + ["http://" + x for x in hosts]
+
+    def do_GET(self):
+        if not self.allowed():
+            return self.reply({}, 403)
+        if self.path == "/":
+            return self.reply((ROOT / "desk.html").read_bytes())
+        if self.path == "/api/state":
+            return self.reply(state())
+        if self.path == "/api/due":
+            return self.reply({"items": due(), "asOf": stamp()})
+        self.reply({}, 404)
+
+    def do_POST(self):
+        if not self.allowed() or self.headers.get_content_type() != "application/json":
+            return self.reply({}, 403)
+        try:
+            n = int(self.headers.get("Content-Length", 0))
+            if not 0 < n <= 64000:
+                raise ValueError("Incorrect request size.")
+            body = json.loads(self.rfile.read(n))
+            if type(body) != dict:
+                raise ValueError("Use a JSON object.")
+            self.reply(route(self.path, body))
+        except (TypeError, KeyError, ValueError, AttributeError) as e:
+            self.reply({"error": str(e)}, 400)
+        except sqlite3.Error:
+            self.reply(
+                {
+                    "error": "Database busy or read-only. Extract to a writable folder and retry."
+                },
+                503,
+            )
+
+
+if __name__ == "__main__":
+    init()
+    url = f"http://127.0.0.1:{PORT}/"
+    with ThreadingHTTPServer(("127.0.0.1", PORT), Server) as server:
+        print("Inquiry desk running on", url, "  Press Ctrl+C to stop.", flush=True)
+        if not os.getenv("NO_BROWSER"):
+            threading.Timer(0.7, lambda: webbrowser.open(url)).start()
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass

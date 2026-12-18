@@ -1,0 +1,756 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Fieldnote · Student inquiries</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f5f6f2;
+      color: #193e36;
+      font:
+        15px/1.45 "Segoe UI",
+        Arial,
+        sans-serif;
+    }
+    header {
+      background: #123d36;
+      color: #fff;
+    }
+    .bar,
+    main {
+      max-width: 1200px;
+      margin: auto;
+      padding: 0 32px;
+    }
+    .bar,
+    .row,
+    nav,
+    .actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .bar {
+      height: 70px;
+    }
+    .brand {
+      font-size: 22px;
+      font-weight: bold;
+      letter-spacing: -1px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+    .brand svg {
+      width: 32px;
+    }
+    .bar small {
+      color: #d2e6dc;
+    }
+    .bar small:before {
+      content: "";
+      display: inline-block;
+      height: 8px;
+      width: 8px;
+      background: #bef28c;
+      border-radius: 100%;
+      margin-right: 8px;
+    }
+    main {
+      padding-top: 38px;
+      padding-bottom: 32px;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 36px;
+      letter-spacing: -1.4px;
+      line-height: 1.2;
+    }
+    h2 {
+      font-size: 23px;
+      letter-spacing: -0.6px;
+    }
+    h3 {
+      font-size: 16px;
+    }
+    .sub,
+    small,
+    .date {
+      color: #62736d;
+      font-size: 13px;
+    }
+    .sub {
+      margin-top: 6px;
+      font-size: 14px;
+    }
+    button,
+    select,
+    input,
+    textarea {
+      font: inherit;
+      color: inherit;
+      background: white;
+      border: 1px solid #d7dfd9;
+      border-radius: 8px;
+      padding: 10px 14px;
+    }
+    button {
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    button:hover {
+      background: #e6efe9;
+    }
+    .primary {
+      background: #17644e;
+      color: white;
+      border-color: #17644e;
+    }
+    .primary:hover {
+      background: #114a3a;
+    }
+    .actions {
+      justify-content: flex-start;
+    }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin: 25px 0 14px;
+    }
+    .card,
+    section,
+    article,
+    .digest {
+      border: 1px solid #dee4de;
+      background: white;
+      border-radius: 14px;
+    }
+    .card {
+      padding: 17px 21px;
+      text-align: left;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 15px;
+      font-weight: 500;
+    }
+    .card strong {
+      font-size: 29px;
+      letter-spacing: -1px;
+    }
+    .card.active {
+      background: #deeee4;
+      border-color: #8db8a2;
+    }
+    .card:nth-child(2) strong {
+      color: #b45829;
+    }
+    .digest {
+      padding: 14px 19px;
+      background: #eaf0e9;
+      border: 0;
+      margin-bottom: 20px;
+    }
+    .digest button {
+      padding: 7px 12px;
+      background: transparent;
+      border-color: #abbfaf;
+    }
+    .digest b {
+      font-size: 14px;
+    }
+    .cols {
+      display: grid;
+      grid-template-columns: 365px minmax(0, 1fr);
+      gap: 19px;
+    }
+    section,
+    article {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    nav {
+      border-bottom: 1px solid #e4e9e4;
+      padding: 18px;
+    }
+    #search {
+      width: 100%;
+      padding: 9px 11px;
+      font-size: 14px;
+      background: #fafbf9;
+    }
+    #list {
+      overflow: auto;
+      max-height: 590px;
+    }
+    .person {
+      display: block;
+      text-align: left;
+      width: 100%;
+      padding: 18px 19px;
+      border: 0;
+      border-radius: 0;
+      border-bottom: 1px solid #e4e9e4;
+      font-weight: 400;
+    }
+    .person.active {
+      background: #f0f7f1;
+      box-shadow: inset 4px 0 #277760;
+    }
+    .person b {
+      font-size: 16px;
+    }
+    .person p {
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      overflow: hidden;
+      margin: 7px 0 11px;
+      color: #52655d;
+    }
+    .pill {
+      font-size: 12px;
+      padding: 4px 9px;
+      border-radius: 20px;
+      background: #edf1ef;
+      font-weight: 600;
+    }
+    .due {
+      background: #ffedd9;
+      color: #944319;
+    }
+    .tag {
+      font-size: 12px;
+      color: #1e735e;
+      font-weight: bold;
+    }
+    .detail {
+      padding: 24px 27px;
+    }
+    .msg {
+      margin: 20px 0;
+      padding: 16px 19px;
+      background: #f5f6f3;
+      border-radius: 8px;
+      white-space: pre-wrap;
+    }
+    .label,
+    label {
+      display: block;
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .label {
+      margin-bottom: 8px;
+    }
+    .detail select {
+      font-size: 14px;
+      padding: 8px 10px;
+    }
+    textarea,
+    input {
+      display: block;
+      width: 100%;
+    }
+    textarea {
+      resize: vertical;
+      min-height: 105px;
+      line-height: 1.5;
+    }
+    #draft {
+      min-height: 190px;
+      padding: 14px 16px;
+      margin: 12px 0;
+    }
+    .line {
+      border-top: 1px solid #e2e6e2;
+      padding-top: 17px;
+      margin-top: 19px;
+    }
+    .quiet {
+      background: transparent;
+      border: 0;
+      color: #934522;
+      font-size: 13px;
+    }
+    .none {
+      padding: 36px 20px;
+      text-align: center;
+      color: #63736c;
+    }
+    dialog {
+      border: 0;
+      border-radius: 16px;
+      padding: 26px;
+      width: min(460px, 95vw);
+      color: inherit;
+    }
+    dialog::backdrop {
+      background: #112e2977;
+    }
+    label {
+      margin: 14px 0;
+    }
+    label input,
+    label textarea {
+      margin-top: 5px;
+      font-weight: 400;
+    }
+    #notice {
+      position: fixed;
+      bottom: 15px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #153c35;
+      color: white;
+      padding: 12px 20px;
+      border-radius: 10px;
+      z-index: 3;
+    }
+    footer {
+      font-size: 13px;
+      color: #60766f;
+      margin-top: 21px;
+    }
+    button:focus-visible,
+    input:focus-visible,
+    textarea:focus-visible {
+      outline: 2px solid #107056;
+    }
+    @media (max-width: 850px) {
+      .cols {
+        grid-template-columns: 1fr;
+      }
+      #list {
+        max-height: 255px;
+      }
+      .card {
+        display: block;
+        padding: 10px;
+        font-size: 13px;
+      }
+      .card strong {
+        display: block;
+        font-size: 23px;
+      }
+      main,
+      .bar {
+        padding-left: 15px;
+        padding-right: 15px;
+      }
+      .cards {
+        gap: 7px;
+      }
+      .detail {
+        padding: 16px;
+      }
+      h1 {
+        font-size: 29px;
+      }
+      .bar small {
+        font-size: 11px;
+      }
+      .brand {
+        font-size: 18px;
+      }
+      .bar {
+        height: 59px;
+      }
+      .bar svg {
+        width: 23px;
+      }
+      .digest {
+        padding: 14px;
+      }
+      main {
+        padding-top: 22px;
+      }
+    }
+  </style>
+  <header>
+    <div class="bar">
+      <div class="brand">
+        <svg viewBox="0 0 32 32" fill="none">
+          <path
+            d="M3 4h14v12H3zM3 19h11v9H3zM20 4h9v12h-9zM17 19h12v9H17z"
+            fill="#c0ed97"
+          />
+          <path d="M20 4h9v12h-9z" fill="#5cae90" /></svg
+        >Fieldnote
+      </div>
+      <small>Local workspace · PKT</small>
+    </div>
+  </header>
+  <main>
+    <div class="row">
+      <div>
+        <h1>Student inquiries</h1>
+        <p class="sub">Review drafts and decide who needs a follow-up.</p>
+      </div>
+      <div class="actions">
+        <button id="load">Load examples</button
+        ><button id="add" class="primary">＋ New inquiry</button>
+      </div>
+    </div>
+    <div class="cards">
+      <button class="card active" data-tab="Open">
+        Open inquiries<strong id="open">0</strong></button
+      ><button class="card" data-tab="Due">
+        Due now<strong id="due">0</strong></button
+      ><button class="card" data-tab="Closed">
+        Closed<strong id="closed">0</strong>
+      </button>
+    </div>
+    <div class="row digest">
+      <div>
+        <b id="digest"></b>
+        <div class="date" id="when"></div>
+      </div>
+      <button id="refresh">Run follow-up check</button>
+    </div>
+    <div class="cols">
+      <section>
+        <nav>
+          <h3 id="heading">Open inquiries</h3>
+          <button id="reload">Refresh</button
+          ><input
+            id="search"
+            placeholder="Search by name, topic or destination"
+            aria-label="Search inquiries"
+          />
+        </nav>
+        <div id="list"></div>
+      </section>
+      <article id="detail"></article>
+    </div>
+    <footer>
+      Records stay in the local database. This desk never sends email. All dates
+      use Pakistan time.
+    </footer>
+  </main>
+  <dialog id="modal">
+    <form id="form">
+      <h2>New inquiry</h2>
+      <p class="sub">Practice with fictional details first.</p>
+      <label
+        >Name<input
+          name="name"
+          required
+          maxlength="80"
+          placeholder="Ayesha Khan" /></label
+      ><label
+        >Email<input
+          name="email"
+          type="email"
+          required
+          maxlength="200"
+          placeholder="ayesha@example.com" /></label
+      ><label
+        >Destination (optional)<input
+          name="destination"
+          maxlength="80"
+          placeholder="Germany" /></label
+      ><label
+        >Question<textarea
+          name="message"
+          required
+          maxlength="2000"
+          placeholder="When do applications close for fall intake?"
+        ></textarea>
+      </label>
+      <div class="row">
+        <button type="button" id="cancel">Cancel</button
+        ><button class="primary">Create draft</button>
+      </div>
+      <p id="err"></p>
+    </form>
+  </dialog>
+  <div id="notice" role="status" hidden></div>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      e = (value) =>
+        String(value)
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;");
+    const date = (s) =>
+      new Date(s).toLocaleString("en-GB", {
+        timeZone: "Asia/Karachi",
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        year: "numeric",
+      });
+    let tab = "Open",
+      current,
+      data = { rows: [] },
+      timer;
+    function notify(msg) {
+      clearTimeout(timer);
+      $("notice").textContent = msg;
+      $("notice").hidden = false;
+      timer = setTimeout(() => ($("notice").hidden = true), 3800);
+    }
+    async function api(p, body) {
+      let r = await fetch(
+        "/api/" + p,
+        body
+          ? {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(body),
+            }
+          : {},
+      );
+      let result = await r.json();
+      if (!r.ok) throw Error(result.error || "Request failed");
+      return result;
+    }
+    window.onunhandledrejection = (evt) => notify(evt.reason.message);
+    const status = (r) =>
+      '<span class="pill ' +
+      (r.ready ? "due" : "") +
+      '">' +
+      (r.ready ? "Due now" : e(r.status)) +
+      "</span>";
+    function render() {
+      let rows = data.rows;
+      $("open").textContent = rows.filter((r) => r.status != "Closed").length;
+      $("due").textContent = rows.filter((r) => r.ready).length;
+      $("closed").textContent = rows.filter((r) => r.status == "Closed").length;
+      document
+        .querySelectorAll(".card")
+        .forEach((btn) =>
+          btn.classList.toggle("active", btn.dataset.tab === tab),
+        );
+      let d = data.latest;
+      $("digest").textContent = d
+        ? "Last check · " + d.summary
+        : "Follow-up summary";
+      $("when").textContent = d
+        ? date(d.saved) + " · " + d.source + " · Snapshot at time of check"
+        : "Run a check to group due inquiries by topic.";
+      let q = $("search").value.toLowerCase();
+      rows = rows.filter(
+        (r) =>
+          (tab == "Due"
+            ? r.ready
+            : tab == "Closed"
+              ? r.status == "Closed"
+              : r.status != "Closed") &&
+          [r.name, r.email, r.topic, r.destination]
+            .join(" ")
+            .toLowerCase()
+            .includes(q),
+      );
+      $("heading").textContent =
+        (tab == "Due" ? "Due now" : tab + " inquiries") +
+        " (" +
+        rows.length +
+        ")";
+      let r = rows.find((r) => r.id == current) || rows[0];
+      current = r?.id;
+      $("list").innerHTML =
+        rows
+          .map(
+            (x) =>
+              '<button class="person ' +
+              (x.id === current ? "active" : "") +
+              '" data-id="' +
+              x.id +
+              '"><div class="row"><b>' +
+              e(x.name) +
+              "</b>" +
+              status(x) +
+              "</div><p>" +
+              e(x.message) +
+              '</p><div class="row"><span class="tag">' +
+              e(x.topic) +
+              "</span><small>" +
+              e(x.destination || "Undecided") +
+              "</small></div></button>",
+          )
+          .join("") || '<p class="none">No matching inquiries.</p>';
+      if (!r) {
+        $("detail").innerHTML =
+          '<div class="none"><h2>' +
+          (data.rows.length
+            ? "No inquiry selected"
+            : "Start with three examples") +
+          '</h2><p class="sub">' +
+          (data.rows.length
+            ? "Change the filter or add a new inquiry."
+            : "Click Load examples to see two follow-ups due now and one scheduled for tomorrow.") +
+          "</p></div>";
+        return;
+      }
+      $("detail").innerHTML =
+        '<div class="detail"><div class="row"><h2>' +
+        e(r.name) +
+        "</h2>" +
+        status(r) +
+        '</div><p class="sub">' +
+        e(r.email) +
+        " · " +
+        e(r.destination || "Undecided") +
+        " · " +
+        e(r.source) +
+        '</p><div class="msg">' +
+        e(r.message) +
+        '</div><div class="row"><h3>Draft reply</h3><select id="topic" aria-label="Topic">' +
+        [
+          "Funding",
+          "Documents",
+          "Deadlines",
+          "Programs",
+          "Appointment",
+          "General",
+        ]
+          .map(
+            (t) =>
+              "<option " +
+              (r.topic === t ? "selected" : "") +
+              ">" +
+              t +
+              "</option>",
+          )
+          .join("") +
+        '</select></div><textarea aria-label="Draft reply" id="draft" maxlength="6000">' +
+        e(r.draft) +
+        '</textarea><div class="row"><div class="actions"><button class="primary" data-op="draft">Save edits</button><button data-op="copy">Copy reply</button></div><small>Review before sending</small></div><div class="line"><div class="label">' +
+        (r.status === "Closed"
+          ? "Follow-up closed"
+          : "Follow up by " + date(r.due)) +
+        '</div><div class="actions">' +
+        (r.status === "Closed"
+          ? '<button data-op="now">Reopen</button>'
+          : '<button data-op="later">Remind in 24h</button><button data-op="close">Close inquiry</button>') +
+        '<button class="quiet" data-op="delete">Delete</button></div></div></div>';
+    }
+    async function reload() {
+      data = await api("state");
+      render();
+    }
+    function changed() {
+      let r = data.rows.find((x) => x.id === current);
+      return (
+        r &&
+        $("draft") &&
+        ($("draft").value !== r.draft || $("topic").value !== r.topic)
+      );
+    }
+    function guard() {
+      return !changed() || confirm("Discard unsaved edits?");
+    }
+    $("load").onclick = async () => {
+      if (!guard()) return;
+      await api("sample", {});
+      tab = "Open";
+      $("search").value = "";
+      await reload();
+      notify("Examples loaded. Existing records kept.");
+    };
+    $("refresh").onclick = async () => {
+      if (!guard()) return;
+      await api("refresh", {});
+      await reload();
+      notify("Follow-up summary updated.");
+    };
+    $("reload").onclick = () => {
+      if (guard()) return reload();
+    };
+    $("add").onclick = () => {
+      if (guard()) {
+        $("err").textContent = "";
+        $("modal").showModal();
+      }
+    };
+    $("cancel").onclick = () => $("modal").close();
+    $("form").onsubmit = async (ev) => {
+      ev.preventDefault();
+      try {
+        let r = await api(
+          "intake",
+          Object.fromEntries(new FormData($("form"))),
+        );
+        tab = r.status === "Closed" ? "Closed" : "Open";
+        current = r.id;
+        $("search").value = "";
+        $("modal").close();
+        $("form").reset();
+        await reload();
+        notify(
+          r.created
+            ? "Draft ready for review."
+            : "Already received. Opened existing inquiry.",
+        );
+      } catch (ex) {
+        $("err").textContent = ex.message;
+      }
+    };
+    document.querySelectorAll(".card").forEach(
+      (btn) =>
+        (btn.onclick = () => {
+          if (guard()) {
+            tab = btn.dataset.tab;
+            $("search").value = "";
+            render();
+          }
+        }),
+    );
+    $("search").oninput = () => {
+      if (guard()) render();
+    };
+    $("list").onclick = (ev) => {
+      let b = ev.target.closest("button");
+      if (b && guard()) {
+        current = +b.dataset.id;
+        render();
+      }
+    };
+    $("detail").onclick = async (ev) => {
+      let action = ev.target.dataset.op;
+      if (!action) return;
+      if (action === "copy") {
+        await navigator.clipboard.writeText($("draft").value);
+        notify("Copied. No message was sent.");
+        return;
+      }
+      if (action != "draft" && !guard()) return;
+      if (action == "delete" && !confirm("Permanently delete this inquiry?"))
+        return;
+      await api("update", {
+        id: current,
+        action,
+        topic: $("topic").value,
+        draft: $("draft").value,
+      });
+      if (action == "now") tab = "Open";
+      await reload();
+      notify(action == "draft" ? "Edits saved." : "Inquiry updated.");
+    };
+    window.onbeforeunload = (ev) => {
+      if (changed()) {
+        ev.preventDefault();
+        ev.returnValue = "";
+      }
+    };
+    reload();
+  </script>
+</html>
