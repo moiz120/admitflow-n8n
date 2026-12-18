@@ -1,6 +1,6 @@
-# Fieldnote · Student inquiry automation
+# AdmitFlow · Student inquiry automation
 
-Fieldnote helps a study-abroad adviser decide which inquiries to review first. An n8n form captures the student's question. A small Python classifier suggests a topic, and the desk prepares a reply for the adviser to edit. A second workflow counts overdue inquiries each morning.
+AdmitFlow helps a study-abroad adviser decide which inquiries to review first. An n8n form captures the student's question. A small Python classifier suggests a topic, and the desk prepares a reply for the adviser to edit. A second workflow counts overdue inquiries each morning.
 
 **Local demo** · Python 3.9+ · SQLite · n8n 2.50.16 · No external AI service or API key
 
@@ -25,26 +25,18 @@ N8N_LISTEN_ADDRESS=127.0.0.1 GENERIC_TIMEZONE=Asia/Karachi npx n8n@2.50.16
 
 Open [the n8n editor](http://localhost:5678/) and finish local account setup. In a new blank workflow, choose **Import from File** from the editor menu. Import each JSON file into its own workflow and save it. Both workflows start unpublished.
 
-| Workflow | Run it manually | Expected result after clicking Refresh in Fieldnote |
+| Workflow | Run it manually | Expected result after clicking Refresh in AdmitFlow |
 | --- | --- | --- |
 | [01 · Student intake](workflows/01_Intake.json) | Choose **Try a sample inquiry** and execute twice. | One record for Sara Khan, classified under Documents. Existing edits survive the second run. |
 | [02 · Daily follow-ups](workflows/02_Followups.json) | Choose **Check now** and execute. | The latest summary shows n8n as its source and counts open inquiries due by topic. |
 
 For a live form example and troubleshooting, see the [demo guide](docs/demo.md).
 
-## How the workflows work
+## Workflow diagrams
 
 ### Intake and review
 
-```mermaid
-flowchart TD
-  A[Student form] --> C[Normalize submission]
-  B[Manual example] --> C
-  C --> D[Suggest topic and draft reply]
-  D --> E[Choose review time]
-  E --> F[(Save once in SQLite)]
-  F --> G[Adviser reviews draft]
-```
+![A form or example enters n8n. The desk classifies the question, prepares a reply, sets a review time and saves one record for adviser review.](docs/intake.png)
 
 The n8n review timer starts when the inquiry arrives. These are configurable demo values.
 
@@ -59,13 +51,7 @@ The dashboard's **New inquiry** shortcut bypasses n8n and always uses 24 hours. 
 
 ### Daily follow-ups
 
-```mermaid
-flowchart TD
-  A[09:00 Pakistan time] --> C[Fetch due records]
-  B[Manual check] --> C
-  C --> D[Count by topic]
-  D --> E[Replace the latest summary]
-```
+![At 9 AM Pakistan time or on demand, n8n finds due inquiries, counts them by topic and updates the dashboard.](docs/followups.png)
 
 Publish the second workflow for daily checks. The computer must be awake with both services running. The summary reads only record IDs, topics and due times. Closed inquiries drop out of future counts.
 
