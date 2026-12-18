@@ -1,0 +1,269 @@
+{
+  "name": "AdmitFlow 03 - Approved Google export",
+  "nodes": [
+    {
+      "id": "61527bd0-168f-548a-aed2-9075c1bb76f3",
+      "name": "Export one approved reply",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        280
+      ]
+    },
+    {
+      "id": "7f79de60-859d-530a-a505-005d7d3d1cb1",
+      "name": "Claim approved inquiry",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/api/claim",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "position": [
+        240,
+        280
+      ]
+    },
+    {
+      "id": "4448e0f6-4e0e-5476-bec5-032d1fb46307",
+      "name": "Stop if queue is empty",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const row = $input.first().json;\nif (!row.available) return [];\nif (!row.ticket || !row.email || !row.draft) throw new Error('Incomplete handoff');\nreturn [{json: row}];"
+      },
+      "position": [
+        480,
+        280
+      ]
+    },
+    {
+      "id": "f78ad969-0c35-58b9-b1da-2384cc0aaf6a",
+      "name": "Update inquiries sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Inquiries"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "InquiryID": "={{ $json.fingerprint }}",
+            "Name": "={{ $json.name }}",
+            "Email": "={{ $json.email }}",
+            "Destination": "={{ $json.destination }}",
+            "Topic": "={{ $json.topic }}",
+            "ReviewBy": "={{ $json.due }}"
+          },
+          "matchingColumns": [
+            "InquiryID"
+          ],
+          "schema": [
+            {
+              "id": "InquiryID",
+              "displayName": "InquiryID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Destination",
+              "displayName": "Destination",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Topic",
+              "displayName": "Topic",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ReviewBy",
+              "displayName": "ReviewBy",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "position": [
+        720,
+        280
+      ]
+    },
+    {
+      "id": "73779687-12d7-50e9-9c30-848d58ae8ce0",
+      "name": "Create Gmail draft",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "parameters": {
+        "resource": "draft",
+        "operation": "create",
+        "subject": "={{ $('Claim approved inquiry').first().json.subject }}",
+        "emailType": "text",
+        "message": "={{ $('Claim approved inquiry').first().json.draft }}",
+        "options": {
+          "sendTo": "={{ $('Claim approved inquiry').first().json.email }}"
+        }
+      },
+      "position": [
+        960,
+        280
+      ]
+    },
+    {
+      "id": "495934e8-224a-52b2-8b1a-a3385c9233ad",
+      "name": "Confirm draft in desk",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8765/api/complete",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ticket: $('Claim approved inquiry').first().json.ticket, draftId: $json.id}) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "position": [
+        1200,
+        280
+      ]
+    },
+    {
+      "id": "35651ca5-c733-513d-a48f-6994617d961c",
+      "name": "Before the first export",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "width": 1000,
+        "height": 210,
+        "color": 4,
+        "content": "## 03  /  Export one reviewed reply\nConfigure Google Sheets and Gmail credentials first. Select a spreadsheet with tab **Inquiries**. Use these exact headers in row 1.\n\n**InquiryID | Name | Email | Destination | Topic | ReviewBy**\n\nQueue a saved reply in the desk. Run once per record. This updates the sheet and creates a draft only. Check Gmail before resetting any failed run."
+      },
+      "position": [
+        -70,
+        -70
+      ]
+    }
+  ],
+  "connections": {
+    "Export one approved reply": {
+      "main": [
+        [
+          {
+            "node": "Claim approved inquiry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim approved inquiry": {
+      "main": [
+        [
+          {
+            "node": "Stop if queue is empty",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stop if queue is empty": {
+      "main": [
+        [
+          {
+            "node": "Update inquiries sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update inquiries sheet": {
+      "main": [
+        [
+          {
+            "node": "Create Gmail draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Gmail draft": {
+      "main": [
+        [
+          {
+            "node": "Confirm draft in desk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  },
+  "pinData": {},
+  "tags": []
+}
