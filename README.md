@@ -76,6 +76,16 @@ The [Python backend](backend/desk.py) trains a multinomial naive Bayes classifie
 
 The dashboard is a single-user local prototype without authentication or database encryption. Use fictional information only. The local SQLite file is excluded from Git. The supplied workflows expect n8n and Python on the same computer, with n8n running through npm.
 
+## Check inquiry routing
+
+Run `python backend/evaluate.py` from the repository root. It uses the offline classifier directly, so you do not need a database, API key or running n8n instance.
+
+The [24 fictional questions](backend/evaluate.py) cover six topics in English and Roman Urdu. The report shows the results by language, F1 for each topic, the number of missed deadline questions and the text of any misrouted examples.
+
+One question exposed a timing issue. “When is the scholarship deadline?” went to General, which gives the adviser 24 hours in the sample n8n workflow. The classifier now recognizes the timing question and routes it to Deadlines for review within two hours. “Can I get a scholarship?” still goes to Funding.
+
+The original classifier matched 23 of 24 labels. After that fix it matched all 24 on the same examples. This is a regression check. To estimate performance on new inquiries, use a separate set of adviser-labelled questions that was kept out of development.
+
 ## Tests
 
 From the repository root, run the standard-library test suite against temporary databases.
