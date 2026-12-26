@@ -31,6 +31,8 @@ class DeskTests(unittest.TestCase):
         for question, topic in [
             ("Hello", "General"),
             ("What is the deadline for fall intake?", "Deadlines"),
+            ("When is the scholarship deadline?", "Deadlines"),
+            ("What's the document submission deadline?", "Deadlines"),
             ("Can I book an appointment?", "Appointment"),
             ("Which programs fit my profile?", "Programs"),
             ("Can I get a scholarship?", "Funding"),
