@@ -119,6 +119,11 @@ VOCAB = set().union(*COUNTS.values())
 
 
 def classify(message):
+    # An explicit timing question can be outweighed by subject words like
+    # "scholarship". Keep ordinary funding questions on the normal path.
+    if re.search(r"\b(?:when|what)(?:'s| is| are)"
+                 r"(?:\s+\w+){0,4}\s+deadlines?\b", message, re.IGNORECASE):
+        return "Deadlines"
     # Common Roman Urdu phrases that do not appear in the English training set.
     for pattern, topic in [
         (r"akhri tareekh|aakhri tareekh|kab tak|last date", "Deadlines"),
